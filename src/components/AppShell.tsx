@@ -11,6 +11,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Sprout,
+  Wallet,
 } from "lucide-react";
 import { useDemoStore } from "./DemoStoreProvider";
 import { getRoleLabel } from "@/lib/permissions";
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/productos", label: "Productos", icon: Package },
   { href: "/documentos", label: "Documentos", icon: FileText },
+  { href: "/cuentas", label: "Cuentas", icon: Wallet },
   { href: "/auditoria", label: "Auditoría", icon: History },
 ];
 

@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "./index";
 import {
+  accounts,
   auditLogs,
   documentItems,
   documents,
@@ -8,6 +9,10 @@ import {
   stockLedger,
   warehouses,
 } from "./schema";
+import {
+  calculateAccountsSummary,
+  type AccountsSummary,
+} from "@/lib/accounts";
 import {
   buildProductKardex,
   calculateStockSummary,
@@ -20,6 +25,7 @@ import {
   buildVoidDocumentTransition,
 } from "@/lib/transactions";
 import type {
+  AccountModel,
   AuditLogModel,
   DocumentModel,
   ProductModel,
@@ -546,4 +552,26 @@ export async function listOrgAuditLogs(
     afterJson: row.afterJson,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function getOrgAccountsSummary(
+  context: SessionContext,
+): Promise<AccountsSummary> {
+  assertPermission(context, "document:view");
+  const db = getDb();
+
+  const [accountRows, orgDocs] = await Promise.all([
+    db.select().from(accounts).where(eq(accounts.orgId, context.orgId)),
+    listOrgDocuments(context),
+  ]);
+
+  const mappedAccounts: AccountModel[] = accountRows.map((row) => ({
+    id: row.id,
+    orgId: row.orgId,
+    type: row.type,
+    name: row.name,
+    cuit: row.cuit,
+  }));
+
+  return calculateAccountsSummary(mappedAccounts, orgDocs, context.orgId);
 }
