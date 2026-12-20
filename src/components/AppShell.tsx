@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   FileText,
+  History,
   LayoutDashboard,
   Package,
   RotateCcw,
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/productos", label: "Productos", icon: Package },
   { href: "/documentos", label: "Documentos", icon: FileText },
+  { href: "/auditoria", label: "Auditoría", icon: History },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

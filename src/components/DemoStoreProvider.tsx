@@ -40,8 +40,10 @@ import type {
   WarehouseModel,
 } from "@/lib/types";
 import {
+  createDocumentSchema,
   manualStockAdjustSchema,
   type AgroScanPayload,
+  type CreateDocumentInput,
 } from "@/lib/validation";
 
 interface ActionResult {
@@ -66,6 +68,7 @@ interface DemoStoreValue {
     payload: AgroScanPayload,
     warehouseId: string,
   ) => ActionResult;
+  createManualDraft: (input: CreateDocumentInput) => ActionResult;
   adjustStockManual: (input: {
     productId: string;
     warehouseId: string;
@@ -348,6 +351,88 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [session],
   );
 
+  const createManualDraft = useCallback(
+    (input: CreateDocumentInput): ActionResult => {
+      try {
+        assertPermission(session, "document:draft");
+      } catch (err) {
+        if (err instanceof AuthorizationError) {
+          return { ok: false, message: err.message };
+        }
+        return { ok: false, message: "Permiso denegado." };
+      }
+
+      const parsed = createDocumentSchema.safeParse(input);
+      if (!parsed.success) {
+        return {
+          ok: false,
+          message:
+            parsed.error.issues[0]?.message ?? "Datos del borrador inválidos.",
+        };
+      }
+
+      const docId = makeId("doc");
+      const nowIso = new Date().toISOString();
+      const total =
+        Math.round(
+          parsed.data.items.reduce(
+            (sum, item) => sum + item.qty * item.unitPrice,
+            0,
+          ) * 100,
+        ) / 100;
+
+      const draftDoc: DocumentModel = {
+        id: docId,
+        orgId: DEMO_ORG_ID,
+        accountId: parsed.data.accountId,
+        warehouseId: parsed.data.warehouseId,
+        docType: parsed.data.docType,
+        number: parsed.data.number,
+        date: parsed.data.date,
+        currency: parsed.data.currency,
+        total,
+        source: "manual",
+        status: "draft",
+        notes: parsed.data.notes ?? "Borrador cargado manualmente",
+        createdBy: session.userId,
+        createdAt: nowIso,
+        items: parsed.data.items.map((item, idx) => ({
+          id: makeId(`item-${idx}`),
+          documentId: docId,
+          productId: item.productId,
+          qty: item.qty,
+          unitPrice: item.unitPrice,
+        })),
+      };
+
+      const log: AuditLogModel = {
+        id: makeId("aud"),
+        orgId: DEMO_ORG_ID,
+        actorUserId: session.userId,
+        action: "document.draft",
+        entityType: "document",
+        entityId: docId,
+        beforeJson: null,
+        afterJson: {
+          number: draftDoc.number,
+          docType: draftDoc.docType,
+          source: "manual",
+          total,
+        },
+        createdAt: nowIso,
+      };
+
+      setDocuments((prev) => [draftDoc, ...prev]);
+      setAuditLogs((prev) => [log, ...prev]);
+
+      return {
+        ok: true,
+        message: `Borrador manual ${draftDoc.number} creado. Confirmalo para impactar el ledger.`,
+      };
+    },
+    [session],
+  );
+
   const resetDemo = useCallback(() => {
     setLedger([...DEMO_LEDGER]);
     setDocuments([...DEMO_DOCUMENTS]);
@@ -370,6 +455,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     postDocument,
     voidDocument,
     importAgroScanDraft,
+    createManualDraft,
     adjustStockManual,
     resetDemo,
   };

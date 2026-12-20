@@ -5,6 +5,7 @@ import {
   Ban,
   CheckCircle2,
   FileJson2,
+  Plus,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -17,7 +18,7 @@ import {
   getDocTypeLabel,
 } from "@/lib/format";
 import { hasPermission } from "@/lib/permissions";
-import type { DocumentStatus } from "@/lib/types";
+import type { Currency, DocumentStatus, DocumentType } from "@/lib/types";
 import { parseAgroScanJson } from "@/lib/validation";
 
 const STATUS_TABS: { value: "all" | DocumentStatus; label: string }[] = [
@@ -30,16 +31,19 @@ const STATUS_TABS: { value: "all" | DocumentStatus; label: string }[] = [
 export default function DocumentsPage() {
   const {
     session,
+    products,
     documents,
     accounts,
     warehouses,
     postDocument,
     voidDocument,
     importAgroScanDraft,
+    createManualDraft,
   } = useDemoStore();
 
   const [statusFilter, setStatusFilter] = useState<"all" | DocumentStatus>("all");
   const [showImporter, setShowImporter] = useState(true);
+  const [showManualForm, setShowManualForm] = useState(false);
   const [rawJson, setRawJson] = useState(SAMPLE_AGROSCAN_JSON);
   const [targetWarehouseId, setTargetWarehouseId] = useState(
     warehouses[0]?.id ?? "",
@@ -48,6 +52,20 @@ export default function DocumentsPage() {
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(
     null,
   );
+
+  // Manual draft form state
+  const [manualDocType, setManualDocType] =
+    useState<DocumentType>("remito_egreso");
+  const [manualNumber, setManualNumber] = useState("0001-00004400");
+  const [manualDate, setManualDate] = useState("2026-12-20");
+  const [manualCurrency, setManualCurrency] = useState<Currency>("USD");
+  const [manualAccountId, setManualAccountId] = useState(accounts[0]?.id ?? "");
+  const [manualWarehouseId, setManualWarehouseId] = useState(
+    warehouses[0]?.id ?? "",
+  );
+  const [manualProductId, setManualProductId] = useState(products[0]?.id ?? "");
+  const [manualQty, setManualQty] = useState("100");
+  const [manualUnitPrice, setManualUnitPrice] = useState("6.2");
 
   const canImport = hasPermission(session.role, "document:import_agroscan");
   const canPost = hasPermission(session.role, "document:post");
@@ -80,6 +98,30 @@ export default function DocumentsPage() {
     setFeedback(result);
   };
 
+  const handleCreateManualDraft = (e: React.FormEvent) => {
+    e.preventDefault();
+    const result = createManualDraft({
+      accountId: manualAccountId,
+      warehouseId: manualWarehouseId,
+      docType: manualDocType,
+      number: manualNumber,
+      date: manualDate,
+      currency: manualCurrency,
+      source: "manual",
+      items: [
+        {
+          productId: manualProductId,
+          qty: Number(manualQty),
+          unitPrice: Number(manualUnitPrice),
+        },
+      ],
+    });
+    setFeedback(result);
+    if (result.ok) {
+      setShowManualForm(false);
+    }
+  };
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -93,14 +135,26 @@ export default function DocumentsPage() {
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowImporter((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
-          >
-            <FileJson2 className="h-4 w-4" />
-            {showImporter ? "Ocultar importador JSON" : "Importar JSON AgroScan"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowManualForm((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-white px-4 py-2 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] transition-colors cursor-pointer"
+            >
+              <Plus className="h-4 w-4 text-[var(--accent-primary)]" />
+              {showManualForm ? "Cerrar borrador" : "Nuevo borrador"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowImporter((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+            >
+              <FileJson2 className="h-4 w-4" />
+              {showImporter
+                ? "Ocultar importador JSON"
+                : "Importar JSON AgroScan"}
+            </button>
+          </div>
         </div>
 
         {feedback && (
@@ -114,6 +168,180 @@ export default function DocumentsPage() {
           >
             {feedback.message}
           </div>
+        )}
+
+        {/* Manual Draft Form */}
+        {showManualForm && (
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-white p-5">
+            <div className="border-b border-[var(--border-subtle)] pb-3">
+              <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+                Nuevo borrador manual
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+                Disponible para <code className="font-mono">owner</code>,{" "}
+                <code className="font-mono">admin</code> y{" "}
+                <code className="font-mono">sales</code>. No impacta{" "}
+                <code className="font-mono">stock_ledger</code> hasta que se
+                confirme (<code className="font-mono">post</code>).
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleCreateManualDraft}
+              className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Tipo
+                </label>
+                <select
+                  value={manualDocType}
+                  onChange={(e) =>
+                    setManualDocType(e.target.value as DocumentType)
+                  }
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  <option value="remito_egreso">Remito de egreso</option>
+                  <option value="remito_ingreso">Remito de ingreso</option>
+                  <option value="factura_venta">Factura de venta</option>
+                  <option value="factura_compra">Factura de compra</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Número
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={manualNumber}
+                  onChange={(e) => setManualNumber(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 font-mono text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Fecha
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={manualDate}
+                  onChange={(e) => setManualDate(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Moneda
+                </label>
+                <select
+                  value={manualCurrency}
+                  onChange={(e) =>
+                    setManualCurrency(e.target.value as Currency)
+                  }
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  <option value="USD">USD</option>
+                  <option value="ARS">ARS</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Cuenta (cliente/proveedor)
+                </label>
+                <select
+                  value={manualAccountId}
+                  onChange={(e) => setManualAccountId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Depósito
+                </label>
+                <select
+                  value={manualWarehouseId}
+                  onChange={(e) => setManualWarehouseId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  {warehouses.map((wh) => (
+                    <option key={wh.id} value={wh.id}>
+                      {wh.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                  Producto
+                </label>
+                <select
+                  value={manualProductId}
+                  onChange={(e) => setManualProductId(e.target.value)}
+                  className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-3 py-2 text-sm focus:border-[var(--accent-primary)] focus:outline-none"
+                >
+                  {products.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name} ({prod.unit})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                    Cant.
+                  </label>
+                  <input
+                    type="number"
+                    min="0.001"
+                    step="any"
+                    required
+                    value={manualQty}
+                    onChange={(e) => setManualQty(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-2.5 py-2 text-sm font-tabular focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ink-secondary)]">
+                    Precio u.
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    required
+                    value={manualUnitPrice}
+                    onChange={(e) => setManualUnitPrice(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[var(--border-subtle)] bg-white px-2.5 py-2 text-sm font-tabular focus:border-[var(--accent-primary)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-primary-hover)] transition-colors cursor-pointer"
+                >
+                  Crear borrador
+                </button>
+              </div>
+            </form>
+          </section>
         )}
 
         {/* AgroScan AI JSON Importer */}
